@@ -17,7 +17,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -682,6 +684,8 @@ private fun PreferenceItem(
 
 @Composable
 private fun AboutScreen() {
+    val uriHandler = LocalUriHandler.current
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -766,15 +770,60 @@ private fun AboutScreen() {
                     fontWeight = FontWeight.Bold
                 )
 
-                Spacer(Modifier.height(7.dp))
+                Spacer(Modifier.height(19.dp))
 
                 Text(
-                    text = "Independent software project",
-                    fontSize = 11.sp,
+                    text = "BUILT BY",
+                    fontSize = 10.sp,
+                    letterSpacing = 1.5.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                Spacer(Modifier.height(19.dp))
+                Spacer(Modifier.height(8.dp))
+
+                Text(
+                    text = "Anonymous-beta",
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+
+                Spacer(Modifier.height(5.dp))
+
+                Text(
+                    text = "github.com/anonymous-beta",
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.primary,
+                    textDecoration = TextDecoration.Underline,
+                    modifier = Modifier.clickable {
+                        uriHandler.openUri("https://github.com/anonymous-beta")
+                    }
+                )
+
+                Spacer(Modifier.height(20.dp))
+
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outline
+                )
+
+                Spacer(Modifier.height(18.dp))
+
+                Text(
+                    text = "SPONSORED BY",
+                    fontSize = 10.sp,
+                    letterSpacing = 1.5.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Spacer(Modifier.height(8.dp))
+
+                Text(
+                    text = "CARIS_GL",
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+
+                Spacer(Modifier.height(22.dp))
 
                 Text(
                     text = "ECHOR · VERSION 1.0.0",
