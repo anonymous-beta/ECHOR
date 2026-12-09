@@ -11,17 +11,21 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavGraph.Companion.findStartDestination
-import androidx.navigation.compose.*
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import com.anonymousbeta.echor.ui.chat.echorChatDestination
 
 private data class Destination(
     val route: String,
@@ -41,52 +45,61 @@ private val destinations = listOf(
 fun EchorApp() {
     val navController = rememberNavController()
 
+    val navBackStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = navBackStackEntry?.destination?.route
+
+    val secondaryRoutes = setOf(
+        "about",
+        "appearance",
+        "chat/{fingerprint}"
+    )
+
+    val showBottomBar = currentRoute !in secondaryRoutes
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
-            NavigationBar(
-                containerColor = MaterialTheme.colorScheme.surface,
-                contentColor = MaterialTheme.colorScheme.onSurface
-            ) {
-                val currentRoute =
-                    navController.currentBackStackEntryAsState()
-                        .value?.destination?.route
-
-                destinations.forEach { destination ->
-                    NavigationBarItem(
-                        selected = currentRoute == destination.route,
-                        onClick = {
-                            navController.navigate(destination.route) {
-                                popUpTo(
-                                    navController.graph.findStartDestination().id
-                                ) {
-                                    saveState = true
+            if (showBottomBar) {
+                NavigationBar(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                ) {
+                    destinations.forEach { destination ->
+                        NavigationBarItem(
+                            selected = currentRoute == destination.route,
+                            onClick = {
+                                navController.navigate(destination.route) {
+                                    popUpTo(
+                                        navController.graph.findStartDestination().id
+                                    ) {
+                                        saveState = true
+                                    }
+                                    launchSingleTop = true
+                                    restoreState = true
                                 }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        },
-                        icon = {
-                            Icon(
-                                destination.icon,
-                                contentDescription = destination.title
+                            },
+                            icon = {
+                                Icon(
+                                    imageVector = destination.icon,
+                                    contentDescription = destination.title
+                                )
+                            },
+                            label = {
+                                Text(
+                                    text = destination.title,
+                                    fontSize = 10.sp
+                                )
+                            },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor =
+                                    MaterialTheme.colorScheme.primary,
+                                selectedTextColor =
+                                    MaterialTheme.colorScheme.primary,
+                                indicatorColor =
+                                    MaterialTheme.colorScheme.surfaceVariant
                             )
-                        },
-                        label = {
-                            Text(
-                                destination.title,
-                                fontSize = 10.sp
-                            )
-                        },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor =
-                                MaterialTheme.colorScheme.primary,
-                            selectedTextColor =
-                                MaterialTheme.colorScheme.primary,
-                            indicatorColor =
-                                MaterialTheme.colorScheme.surfaceVariant
                         )
-                    )
+                    }
                 }
             }
         }
@@ -97,6 +110,7 @@ fun EchorApp() {
             startDestination = "home",
             modifier = Modifier.padding(padding)
         ) {
+
             composable("home") {
                 HomeScreen()
             }
@@ -115,15 +129,29 @@ fun EchorApp() {
 
             composable("settings") {
                 SettingsScreen(
+                    onAppearance = {
+                        navController.navigate("appearance")
+                    },
                     onAbout = {
                         navController.navigate("about")
                     }
                 )
             }
 
+            composable("appearance") {
+                ThemeScreen()
+            }
+
             composable("about") {
                 AboutScreen()
             }
+
+            echorChatDestination(
+                navController = navController,
+                peerNameProvider = { fingerprint ->
+                    "Peer ${fingerprint.take(8)}"
+                }
+            )
         }
     }
 }
@@ -139,7 +167,7 @@ private fun ScreenHeader(
             .padding(bottom = 22.dp)
     ) {
         Text(
-            title,
+            text = title,
             fontSize = 27.sp,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onBackground
@@ -148,7 +176,7 @@ private fun ScreenHeader(
         Spacer(Modifier.height(5.dp))
 
         Text(
-            subtitle,
+            text = subtitle,
             fontSize = 13.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -200,6 +228,7 @@ private fun HomeScreen() {
         ),
         verticalArrangement = Arrangement.spacedBy(17.dp)
     ) {
+
         item {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -208,14 +237,14 @@ private fun HomeScreen() {
             ) {
                 Column {
                     Text(
-                        "ECHOR",
+                        text = "ECHOR",
                         fontSize = 25.sp,
                         fontWeight = FontWeight.ExtraBold,
                         letterSpacing = 3.sp
                     )
 
                     Text(
-                        "DIRECT COMMUNICATION",
+                        text = "DIRECT COMMUNICATION",
                         fontSize = 9.sp,
                         letterSpacing = 2.sp,
                         color = MaterialTheme.colorScheme.primary
@@ -223,7 +252,7 @@ private fun HomeScreen() {
                 }
 
                 Icon(
-                    Icons.Default.Shield,
+                    imageVector = Icons.Default.Shield,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(29.dp)
@@ -243,7 +272,7 @@ private fun HomeScreen() {
                     Spacer(Modifier.width(9.dp))
 
                     Text(
-                        "NETWORK NOT INITIALIZED",
+                        text = "NETWORK STATUS",
                         fontSize = 11.sp,
                         letterSpacing = 1.sp,
                         fontWeight = FontWeight.Bold
@@ -253,7 +282,7 @@ private fun HomeScreen() {
                 Spacer(Modifier.height(15.dp))
 
                 Text(
-                    "Your device",
+                    text = "Your device",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 12.sp
                 )
@@ -261,7 +290,7 @@ private fun HomeScreen() {
                 Spacer(Modifier.height(5.dp))
 
                 Text(
-                    "ECHOR NODE",
+                    text = "ECHOR NODE",
                     fontSize = 21.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -269,8 +298,9 @@ private fun HomeScreen() {
                 Spacer(Modifier.height(7.dp))
 
                 Text(
-                    "The direct connection engine will be activated " +
-                        "during network integration.",
+                    text = "Your device acts as an independent communication endpoint. " +
+                        "Direct connections become available when the network " +
+                        "and peer authentication are configured.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 12.sp,
                     lineHeight = 19.sp
@@ -280,7 +310,7 @@ private fun HomeScreen() {
 
         item {
             Text(
-                "OVERVIEW",
+                text = "OVERVIEW",
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 2.sp,
@@ -331,7 +361,7 @@ private fun HomeScreen() {
         item {
             Panel {
                 Text(
-                    "COMMUNICATION STATUS",
+                    text = "COMMUNICATION STATUS",
                     fontSize = 11.sp,
                     letterSpacing = 1.5.sp,
                     fontWeight = FontWeight.Bold
@@ -339,16 +369,16 @@ private fun HomeScreen() {
 
                 Spacer(Modifier.height(15.dp))
 
-                InfoRow("Peer discovery", "Not initialized")
-                InfoRow("Secure transport", "Not initialized")
-                InfoRow("File transfer", "Not initialized")
-                InfoRow("Encryption identity", "Pending setup")
+                InfoRow("Peer discovery", "Not connected")
+                InfoRow("Secure transport", "Not verified")
+                InfoRow("File transfer", "Not connected")
+                InfoRow("Encryption identity", "Setup pending")
             }
         }
 
         item {
             Text(
-                "ECHOR · YOUR DEVICE, YOUR CONNECTION",
+                text = "ECHOR · YOUR DEVICE, YOUR CONNECTION",
                 fontSize = 9.sp,
                 letterSpacing = 1.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -366,7 +396,7 @@ private fun OverviewCard(
 ) {
     Panel(modifier) {
         Icon(
-            icon,
+            imageVector = icon,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(22.dp)
@@ -375,13 +405,13 @@ private fun OverviewCard(
         Spacer(Modifier.height(12.dp))
 
         Text(
-            value,
+            text = value,
             fontSize = 25.sp,
             fontWeight = FontWeight.Bold
         )
 
         Text(
-            label,
+            text = label,
             fontSize = 10.sp,
             letterSpacing = 1.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -402,13 +432,13 @@ private fun InfoRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            label,
+            text = label,
             fontSize = 12.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
         Text(
-            value,
+            text = value,
             fontSize = 11.sp,
             fontWeight = FontWeight.Medium
         )
@@ -432,7 +462,7 @@ private fun EmptyState(
             modifier = Modifier.padding(horizontal = 28.dp)
         ) {
             Icon(
-                icon,
+                imageVector = icon,
                 contentDescription = null,
                 modifier = Modifier.size(43.dp),
                 tint = MaterialTheme.colorScheme.primary
@@ -441,7 +471,7 @@ private fun EmptyState(
             Spacer(Modifier.height(18.dp))
 
             Text(
-                title,
+                text = title,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -449,7 +479,7 @@ private fun EmptyState(
             Spacer(Modifier.height(8.dp))
 
             Text(
-                description,
+                text = description,
                 fontSize = 12.sp,
                 lineHeight = 19.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -467,13 +497,13 @@ private fun PeersScreen() {
             .padding(top = 27.dp)
     ) {
         ScreenHeader(
-            "Peers",
-            "Manage your direct communication connections"
+            title = "Peers",
+            subtitle = "Manage your direct communication connections"
         )
 
         Panel {
             Text(
-                "PEER DIRECTORY",
+                text = "PEER DIRECTORY",
                 fontWeight = FontWeight.Bold,
                 fontSize = 11.sp,
                 letterSpacing = 1.5.sp
@@ -482,7 +512,7 @@ private fun PeersScreen() {
             Spacer(Modifier.height(8.dp))
 
             Text(
-                "Your peer directory will contain multiple " +
+                text = "Your peer directory will contain multiple " +
                     "independently authenticated devices.",
                 fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -491,10 +521,10 @@ private fun PeersScreen() {
         }
 
         EmptyState(
-            Icons.Default.Devices,
-            "No peers yet",
-            "Your saved devices will appear here after " +
-                "the connection and identity modules are integrated."
+            icon = Icons.Default.Devices,
+            title = "No peers yet",
+            description = "Your saved devices will appear here after " +
+                "they have been connected and authenticated."
         )
     }
 }
@@ -508,15 +538,15 @@ private fun ChatsScreen() {
             .padding(top = 27.dp)
     ) {
         ScreenHeader(
-            "Messages",
-            "Your private conversations"
+            title = "Messages",
+            subtitle = "Your private conversations"
         )
 
         EmptyState(
-            Icons.Default.ChatBubbleOutline,
-            "No conversations",
-            "Conversations will appear here when you establish " +
-                "authenticated peer connections."
+            icon = Icons.Default.ChatBubbleOutline,
+            title = "No conversations",
+            description = "Your conversations will appear here after " +
+                "you establish authenticated peer connections."
         )
     }
 }
@@ -530,20 +560,22 @@ private fun TransfersScreen() {
             .padding(top = 27.dp)
     ) {
         ScreenHeader(
-            "Transfers",
-            "Direct device-to-device file exchange"
+            title = "Transfers",
+            subtitle = "Direct device-to-device file exchange"
         )
 
         EmptyState(
-            Icons.Default.FolderOpen,
-            "No transfers",
-            "Incoming and outgoing file transfers will appear here."
+            icon = Icons.Default.FolderOpen,
+            title = "No transfers",
+            description = "Incoming and outgoing file transfers " +
+                "will appear here."
         )
     }
 }
 
 @Composable
 private fun SettingsScreen(
+    onAppearance: () -> Unit,
     onAbout: () -> Unit
 ) {
     Column(
@@ -553,13 +585,13 @@ private fun SettingsScreen(
             .padding(top = 27.dp)
     ) {
         ScreenHeader(
-            "Settings",
-            "Configure your ECHOR experience"
+            title = "Settings",
+            subtitle = "Configure your ECHOR experience"
         )
 
         Panel {
             Text(
-                "APPEARANCE",
+                text = "PERSONALIZATION",
                 fontWeight = FontWeight.Bold,
                 fontSize = 11.sp,
                 letterSpacing = 1.5.sp
@@ -568,7 +600,7 @@ private fun SettingsScreen(
             Spacer(Modifier.height(8.dp))
 
             Text(
-                "Personalize the application and conversation colors.",
+                text = "Adjust the appearance of ECHOR and your conversations.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 12.sp,
                 lineHeight = 18.sp
@@ -577,23 +609,28 @@ private fun SettingsScreen(
             Spacer(Modifier.height(15.dp))
 
             Button(
-                onClick = onAbout,
+                onClick = onAppearance,
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary
                 )
             ) {
-                Text("ABOUT ECHOR")
+                Icon(
+                    imageVector = Icons.Default.Palette,
+                    contentDescription = null
+                )
+
                 Spacer(Modifier.width(8.dp))
-                Icon(Icons.Default.ArrowForward, null)
+
+                Text("CUSTOMIZE APPEARANCE")
             }
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(22.dp))
 
         Text(
-            "PREFERENCES",
+            text = "PREFERENCES",
             fontSize = 11.sp,
             letterSpacing = 1.5.sp,
             fontWeight = FontWeight.Bold,
@@ -603,32 +640,32 @@ private fun SettingsScreen(
         Spacer(Modifier.height(10.dp))
 
         PreferenceItem(
-            Icons.Default.Palette,
-            "Chat appearance",
-            "Choose your conversation theme"
-        ) {
-            onAbout()
-        }
+            icon = Icons.Default.Palette,
+            title = "Chat appearance",
+            description = "Choose your conversation theme",
+            onClick = onAppearance
+        )
 
         PreferenceItem(
-            Icons.Default.Security,
-            "Security",
-            "Identity and encryption configuration"
-        ) {}
+            icon = Icons.Default.Security,
+            title = "Security",
+            description = "Identity and encryption configuration",
+            onClick = {}
+        )
 
         PreferenceItem(
-            Icons.Default.Storage,
-            "Local storage",
-            "Conversation and file storage"
-        ) {}
+            icon = Icons.Default.Storage,
+            title = "Local storage",
+            description = "Conversation and file storage",
+            onClick = {}
+        )
 
         PreferenceItem(
-            Icons.Default.Info,
-            "About ECHOR",
-            "Project information and creator"
-        ) {
-            onAbout()
-        }
+            icon = Icons.Default.Info,
+            title = "About ECHOR",
+            description = "Project information and creator",
+            onClick = onAbout
+        )
     }
 }
 
@@ -647,7 +684,7 @@ private fun PreferenceItem(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
-            icon,
+            imageVector = icon,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(23.dp)
@@ -656,16 +693,20 @@ private fun PreferenceItem(
         Spacer(Modifier.width(14.dp))
 
         Column(Modifier.weight(1f)) {
-            Text(title, fontWeight = FontWeight.SemiBold)
             Text(
-                description,
+                text = title,
+                fontWeight = FontWeight.SemiBold
+            )
+
+            Text(
+                text = description,
                 fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
 
         Icon(
-            Icons.Default.ChevronRight,
+            imageVector = Icons.Default.ChevronRight,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -674,99 +715,107 @@ private fun PreferenceItem(
 
 @Composable
 private fun AboutScreen() {
-    Column(
+    LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .padding(22.dp)
-    ) {
-        ScreenHeader(
-            "About ECHOR",
-            "The idea behind the connection"
+            .padding(horizontal = 22.dp),
+        contentPadding = PaddingValues(
+            top = 27.dp,
+            bottom = 30.dp
         )
-
-        Panel {
-            Text(
-                "ECHOR",
-                fontSize = 28.sp,
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = 3.sp,
-                color = MaterialTheme.colorScheme.primary
+    ) {
+        item {
+            ScreenHeader(
+                title = "About ECHOR",
+                subtitle = "The idea behind the connection"
             )
+        }
 
-            Spacer(Modifier.height(7.dp))
+        item {
+            Panel {
+                Text(
+                    text = "ECHOR",
+                    fontSize = 28.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 3.sp,
+                    color = MaterialTheme.colorScheme.primary
+                )
 
-            Text(
-                "Communication without a middleman.",
-                fontSize = 13.sp
-            )
+                Spacer(Modifier.height(7.dp))
 
-            Spacer(Modifier.height(19.dp))
+                Text(
+                    text = "Communication without a middleman.",
+                    fontSize = 13.sp
+                )
 
-            Text(
-                "THE STORY",
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.5.sp,
-                color = MaterialTheme.colorScheme.primary
-            )
+                Spacer(Modifier.height(19.dp))
 
-            Spacer(Modifier.height(10.dp))
+                Text(
+                    text = "THE STORY",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.5.sp,
+                    color = MaterialTheme.colorScheme.primary
+                )
 
-            Text(
-                "ECHOR began with a simple question: what if two " +
-                    "people could communicate directly, without " +
-                    "depending on a central messaging service?\n\n" +
-                    "We imagined an application where every device " +
-                    "could become its own communication endpoint. " +
-                    "Where identities belonged to their owners, " +
-                    "conversations remained local, and files moved " +
-                    "directly between the people exchanging them.\n\n" +
-                    "That idea became ECHOR: an independent attempt " +
-                    "to make direct, private communication practical.",
-                fontSize = 13.sp,
-                lineHeight = 22.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+                Spacer(Modifier.height(10.dp))
 
-            Spacer(Modifier.height(24.dp))
+                Text(
+                    text = "ECHOR began with a simple question: what if two " +
+                        "people could communicate directly, without " +
+                        "depending on a central messaging service?\n\n" +
+                        "We imagined an application where every device " +
+                        "could become its own communication endpoint. " +
+                        "Where identities belonged to their owners, " +
+                        "conversations remained local, and files moved " +
+                        "directly between the people exchanging them.\n\n" +
+                        "That idea became ECHOR: an independent attempt " +
+                        "to make direct, private communication practical.",
+                    fontSize = 13.sp,
+                    lineHeight = 22.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
 
-            HorizontalDivider(
-                color = MaterialTheme.colorScheme.outline
-            )
+                Spacer(Modifier.height(24.dp))
 
-            Spacer(Modifier.height(18.dp))
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outline
+                )
 
-            Text(
-                "CREATED BY",
-                fontSize = 10.sp,
-                letterSpacing = 1.5.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+                Spacer(Modifier.height(18.dp))
 
-            Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "CREATED BY",
+                    fontSize = 10.sp,
+                    letterSpacing = 1.5.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
 
-            Text(
-                "Anonymous-beta",
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold
-            )
+                Spacer(Modifier.height(8.dp))
 
-            Spacer(Modifier.height(7.dp))
+                Text(
+                    text = "Anonymous-beta",
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold
+                )
 
-            Text(
-                "Independent software project",
-                fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+                Spacer(Modifier.height(7.dp))
 
-            Spacer(Modifier.height(19.dp))
+                Text(
+                    text = "Independent software project",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
 
-            Text(
-                "ECHOR · VERSION 1.0.0",
-                fontSize = 10.sp,
-                letterSpacing = 1.sp,
-                color = MaterialTheme.colorScheme.primary
-            )
+                Spacer(Modifier.height(19.dp))
+
+                Text(
+                    text = "ECHOR · VERSION 1.0.0",
+                    fontSize = 10.sp,
+                    letterSpacing = 1.sp,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
         }
     }
 }
