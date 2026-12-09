@@ -26,6 +26,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.anonymousbeta.echor.ui.chat.echorChatDestination
+import com.anonymousbeta.echor.ui.chat.openEchorChat
 
 private data class Destination(
     val route: String,
@@ -116,7 +117,14 @@ fun EchorApp() {
             }
 
             composable("peers") {
-                PeersScreen()
+                ConnectionScreen(
+                    onOpenChat = { fingerprint ->
+                        openEchorChat(
+                            navController = navController,
+                            fingerprint = fingerprint
+                        )
+                    }
+                )
             }
 
             composable("chats") {
@@ -485,47 +493,6 @@ private fun EmptyState(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-    }
-}
-
-@Composable
-private fun PeersScreen() {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 20.dp)
-            .padding(top = 27.dp)
-    ) {
-        ScreenHeader(
-            title = "Peers",
-            subtitle = "Manage your direct communication connections"
-        )
-
-        Panel {
-            Text(
-                text = "PEER DIRECTORY",
-                fontWeight = FontWeight.Bold,
-                fontSize = 11.sp,
-                letterSpacing = 1.5.sp
-            )
-
-            Spacer(Modifier.height(8.dp))
-
-            Text(
-                text = "Your peer directory will contain multiple " +
-                    "independently authenticated devices.",
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                lineHeight = 19.sp
-            )
-        }
-
-        EmptyState(
-            icon = Icons.Default.Devices,
-            title = "No peers yet",
-            description = "Your saved devices will appear here after " +
-                "they have been connected and authenticated."
-        )
     }
 }
 
