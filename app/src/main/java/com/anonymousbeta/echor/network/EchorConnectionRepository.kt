@@ -13,60 +13,38 @@ object EchorConnectionRepository {
     private var manager: PeerConnectionManager? = null
 
     fun initialize(context: Context) {
-
         if (manager != null) return
 
         synchronized(this) {
+            if (manager != null) return
 
-            if (manager == null) {
+            val instance = PeerConnectionManager(context)
 
-                val instance = PeerConnectionManager(context)
-
-                instance.setListener(
-                    object : EchorConnectionListener {
-
-                        override fun onPendingVerification(
-                            session: PeerSession
-                        ) {
-                            listeners.forEach {
-                                it.onPendingVerification(session)
-                            }
-                        }
-
-                        override fun onPeerConnected(
-                            session: PeerSession
-                        ) {
-                            listeners.forEach {
-                                it.onPeerConnected(session)
-                            }
-                        }
-
-                        override fun onPeerDisconnected(
-                            fingerprint: String
-                        ) {
-                            listeners.forEach {
-                                it.onPeerDisconnected(fingerprint)
-                            }
-                        }
-
-                        override fun onMessage(
-                            message: PeerMessage
-                        ) {
-                            listeners.forEach {
-                                it.onMessage(message)
-                            }
-                        }
-
-                        override fun onError(error: String) {
-                            listeners.forEach {
-                                it.onError(error)
-                            }
-                        }
+            instance.setListener(
+                object : EchorConnectionListener {
+                    override fun onPendingVerification(session: PeerSession) {
+                        listeners.forEach { it.onPendingVerification(session) }
                     }
-                )
 
-                manager = instance
-            }
+                    override fun onPeerConnected(session: PeerSession) {
+                        listeners.forEach { it.onPeerConnected(session) }
+                    }
+
+                    override fun onPeerDisconnected(fingerprint: String) {
+                        listeners.forEach { it.onPeerDisconnected(fingerprint) }
+                    }
+
+                    override fun onMessage(message: PeerMessage) {
+                        listeners.forEach { it.onMessage(message) }
+                    }
+
+                    override fun onError(error: String) {
+                        listeners.forEach { it.onError(error) }
+                    }
+                }
+            )
+
+            manager = instance
         }
     }
 
@@ -82,6 +60,14 @@ object EchorConnectionRepository {
         requireManager().startListening(port)
     }
 
+    fun stopListening() {
+        requireManager().stopListening()
+    }
+
+    fun isListening(): Boolean {
+        return requireManager().isListening()
+    }
+
     fun connect(endpoint: PeerEndpoint) {
         requireManager().connect(endpoint)
     }
@@ -91,21 +77,18 @@ object EchorConnectionRepository {
         code: String,
         name: String
     ) {
-        requireManager().confirmPeer(
-            fingerprint,
-            code,
-            name
-        )
+        requireManager().confirmPeer(fingerprint, code, name)
     }
 
-    fun sendMessage(
+    fun confirmPeerFingerprint(
         fingerprint: String,
-        message: String
+        name: String
     ) {
-        requireManager().sendMessage(
-            fingerprint,
-            message
-        )
+        requireManager().confirmPeerFingerprint(fingerprint, name)
+    }
+
+    fun sendMessage(fingerprint: String, message: String) {
+        requireManager().sendMessage(fingerprint, message)
     }
 
     fun disconnectPeer(fingerprint: String) {
