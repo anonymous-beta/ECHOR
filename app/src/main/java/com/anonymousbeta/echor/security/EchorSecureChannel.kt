@@ -12,7 +12,7 @@ import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
-class EchorSecureChannel internal constructor(
+class EchorSecureChannel private constructor(
     private val socket: Socket,
     private val input: DataInputStream,
     private val output: DataOutputStream,
@@ -28,6 +28,33 @@ class EchorSecureChannel internal constructor(
         private const val TAG_LENGTH_BITS = 128
         private const val NONCE_LENGTH = 12
         private const val MAX_FRAME_SIZE = 1024 * 1024 + 64
+
+        fun create(
+            socket: Socket,
+            expectedSas: String,
+            peerFingerprint: String,
+            transmitKey: ByteArray,
+            receiveKey: ByteArray,
+            transmitNoncePrefix: ByteArray,
+            receiveNoncePrefix: ByteArray
+        ): EchorSecureChannel {
+
+            return EchorSecureChannel(
+                socket,
+                DataInputStream(
+                    BufferedInputStream(socket.getInputStream())
+                ),
+                DataOutputStream(
+                    BufferedOutputStream(socket.getOutputStream())
+                ),
+                transmitKey,
+                receiveKey,
+                transmitNoncePrefix,
+                receiveNoncePrefix,
+                expectedSas,
+                peerFingerprint
+            )
+        }
     }
 
     private var sendCounter = 0L
@@ -43,22 +70,15 @@ class EchorSecureChannel internal constructor(
         suppliedSas: String
     ) {
 
-        val supplied = suppliedSas
-            .replace("-", "")
-            .replace(" ", "")
-            .uppercase()
+        val supplied = normalize(suppliedSas)
+        val expected = normalize(expectedSas)
 
-        val expected = expectedSas
-            .replace("-", "")
-            .replace(" ", "")
-            .uppercase()
-
-        val matches = MessageDigest.isEqual(
-            supplied.toByteArray(Charsets.US_ASCII),
-            expected.toByteArray(Charsets.US_ASCII)
-        )
-
-        require(matches) {
+        require(
+            MessageDigest.isEqual(
+                supplied.toByteArray(),
+                expected.toByteArray()
+            )
+        ) {
             "Peer authentication failed."
         }
 
@@ -69,12 +89,10 @@ class EchorSecureChannel internal constructor(
         suppliedFingerprint: String
     ) {
 
-        val supplied = suppliedFingerprint.lowercase()
-
         require(
             MessageDigest.isEqual(
-                supplied.toByteArray(),
-                peerFingerprint.toByteArray()
+                suppliedFingerprint.lowercase().toByteArray(),
+                peerFingerprint.lowercase().toByteArray()
             )
         ) {
             "Peer fingerprint mismatch."
@@ -83,40 +101,33 @@ class EchorSecureChannel internal constructor(
         verified = true
     }
 
+    private fun normalize(value: String): String {
+        return value
+            .replace("-", "")
+            .replace(" ", "")
+            .uppercase()
+    }
+
     @Synchronized
     fun send(plaintext: ByteArray) {
 
-        check(verified) {
-            "Peer must be verified before sending data."
-        }
+        check(verified)
+        check(!socket.isClosed)
 
-        check(!socket.isClosed) {
-            "Connection is closed."
-        }
+        require(plaintext.size <= MAX_FRAME_SIZE - 32)
 
-        require(plaintext.size <= MAX_FRAME_SIZE - 32) {
-            "Message exceeds maximum frame size."
-        }
-
-        check(sendCounter < Long.MAX_VALUE) {
-            "Transmit sequence exhausted."
-        }
+        check(sendCounter < Long.MAX_VALUE)
 
         val counter = sendCounter
 
         val ciphertext = encrypt(
             transmitKey,
-            createNonce(
-                transmitNoncePrefix,
-                counter
-            ),
-            createAad(counter),
+            nonce(transmitNoncePrefix, counter),
+            aad(counter),
             plaintext
         )
 
-        val frameLength = 8 + ciphertext.size
-
-        output.writeInt(frameLength)
+        output.writeInt(8 + ciphertext.size)
         output.writeLong(counter)
         output.write(ciphertext)
         output.flush()
@@ -127,41 +138,27 @@ class EchorSecureChannel internal constructor(
     @Synchronized
     fun receive(): ByteArray {
 
-        check(verified) {
-            "Peer must be verified before receiving application data."
-        }
-
-        check(!socket.isClosed) {
-            "Connection is closed."
-        }
+        check(verified)
+        check(!socket.isClosed)
 
         val frameLength = input.readInt()
 
-        require(
-            frameLength in 24..MAX_FRAME_SIZE
-        ) {
-            "Invalid encrypted frame length."
-        }
+        require(frameLength in 24..MAX_FRAME_SIZE)
 
         val counter = input.readLong()
 
         require(counter == receiveCounter) {
-            "Unexpected message sequence."
+            "Invalid or replayed message sequence."
         }
 
-        val ciphertextLength = frameLength - 8
-
-        val ciphertext = ByteArray(ciphertextLength)
+        val ciphertext = ByteArray(frameLength - 8)
 
         input.readFully(ciphertext)
 
         val plaintext = decrypt(
             receiveKey,
-            createNonce(
-                receiveNoncePrefix,
-                counter
-            ),
-            createAad(counter),
+            nonce(receiveNoncePrefix, counter),
+            aad(counter),
             ciphertext
         )
 
@@ -177,9 +174,7 @@ class EchorSecureChannel internal constructor(
         plaintext: ByteArray
     ): ByteArray {
 
-        val cipher = Cipher.getInstance(
-            "AES/GCM/NoPadding"
-        )
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
 
         cipher.init(
             Cipher.ENCRYPT_MODE,
@@ -199,9 +194,7 @@ class EchorSecureChannel internal constructor(
         ciphertext: ByteArray
     ): ByteArray {
 
-        val cipher = Cipher.getInstance(
-            "AES/GCM/NoPadding"
-        )
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
 
         cipher.init(
             Cipher.DECRYPT_MODE,
@@ -214,26 +207,21 @@ class EchorSecureChannel internal constructor(
         return cipher.doFinal(ciphertext)
     }
 
-    private fun createNonce(
+    private fun nonce(
         prefix: ByteArray,
         counter: Long
     ): ByteArray {
 
         require(prefix.size == 4)
 
-        return ByteBuffer
-            .allocate(NONCE_LENGTH)
+        return ByteBuffer.allocate(NONCE_LENGTH)
             .put(prefix)
             .putLong(counter)
             .array()
     }
 
-    private fun createAad(
-        counter: Long
-    ): ByteArray {
-
-        return ByteBuffer
-            .allocate(8)
+    private fun aad(counter: Long): ByteArray {
+        return ByteBuffer.allocate(8)
             .putLong(counter)
             .array()
     }
@@ -250,36 +238,6 @@ class EchorSecureChannel internal constructor(
 
         runCatching {
             socket.close()
-        }
-    }
-
-    internal companion object Factory {
-
-        fun create(
-            socket: Socket,
-            expectedSas: String,
-            peerFingerprint: String,
-            transmitKey: ByteArray,
-            receiveKey: ByteArray,
-            transmitNoncePrefix: ByteArray,
-            receiveNoncePrefix: ByteArray
-        ): EchorSecureChannel {
-
-            return EchorSecureChannel(
-                socket = socket,
-                input = DataInputStream(
-                    BufferedInputStream(socket.getInputStream())
-                ),
-                output = DataOutputStream(
-                    BufferedOutputStream(socket.getOutputStream())
-                ),
-                transmitKey = transmitKey,
-                receiveKey = receiveKey,
-                transmitNoncePrefix = transmitNoncePrefix,
-                receiveNoncePrefix = receiveNoncePrefix,
-                expectedSas = expectedSas,
-                peerFingerprint = peerFingerprint
-            )
         }
     }
 }
