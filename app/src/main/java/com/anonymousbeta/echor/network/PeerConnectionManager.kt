@@ -11,15 +11,10 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 interface EchorConnectionListener {
-
     fun onPendingVerification(session: PeerSession)
-
     fun onPeerConnected(session: PeerSession)
-
     fun onPeerDisconnected(fingerprint: String)
-
     fun onMessage(message: PeerMessage)
-
     fun onError(error: String)
 }
 
@@ -44,17 +39,15 @@ class PeerConnectionManager(
     @Volatile
     private var server: EchorSocketServer? = null
 
-    fun setListener(
-        connectionListener: EchorConnectionListener?
-    ) {
+    fun setListener(connectionListener: EchorConnectionListener?) {
         listener = connectionListener
     }
 
+    @Synchronized
     fun startListening(port: Int = 47832) {
+        require(port in 1..65535)
 
-        if (server?.isRunning() == true) {
-            return
-        }
+        if (server?.isRunning() == true) return
 
         server?.close()
 
@@ -71,8 +64,13 @@ class PeerConnectionManager(
         )
 
         server = socketServer
-
         socketServer.start()
+    }
+
+    @Synchronized
+    fun stopListening() {
+        server?.close()
+        server = null
     }
 
     fun isListening(): Boolean {
@@ -80,9 +78,7 @@ class PeerConnectionManager(
     }
 
     private fun processIncoming(socket: Socket) {
-
         try {
-
             val handshake = EchorHandshake.establish(
                 socket,
                 identity
@@ -94,13 +90,8 @@ class PeerConnectionManager(
                 handshake.shortAuthenticationString,
                 handshake.channel
             )
-
         } catch (e: Exception) {
-
-            runCatching {
-                socket.close()
-            }
-
+            runCatching { socket.close() }
             listener?.onError(
                 e.message ?: "Incoming handshake failed."
             )
@@ -108,16 +99,11 @@ class PeerConnectionManager(
     }
 
     fun connect(endpoint: PeerEndpoint) {
-
         workers.execute {
-
             var socket: Socket? = null
 
             try {
-
-                socket = EchorSocketClient.connect(
-                    endpoint
-                )
+                socket = EchorSocketClient.connect(endpoint)
 
                 val handshake = EchorHandshake.establish(
                     socket,
@@ -130,13 +116,8 @@ class PeerConnectionManager(
                     handshake.shortAuthenticationString,
                     handshake.channel
                 )
-
             } catch (e: Exception) {
-
-                runCatching {
-                    socket?.close()
-                }
-
+                runCatching { socket?.close() }
                 listener?.onError(
                     e.message ?: "Connection failed."
                 )
@@ -150,7 +131,6 @@ class PeerConnectionManager(
         authenticationCode: String,
         channel: com.anonymousbeta.echor.security.EchorSecureChannel
     ) {
-
         val session = PeerSession(
             fingerprint = fingerprint,
             publicKey = publicKey,
@@ -160,9 +140,10 @@ class PeerConnectionManager(
                 listener?.onMessage(message)
             },
             onStateChanged = { state ->
-
                 if (state == PeerSessionState.CONNECTED) {
-                    listener?.onPeerConnected(sessionReference(fingerprint))
+                    sessions[fingerprint]?.let {
+                        listener?.onPeerConnected(it)
+                    }
                 }
 
                 if (state == PeerSessionState.DISCONNECTED) {
@@ -172,10 +153,7 @@ class PeerConnectionManager(
             }
         )
 
-        val previous = sessions.putIfAbsent(
-            fingerprint,
-            session
-        )
+        val previous = sessions.putIfAbsent(fingerprint, session)
 
         if (previous != null) {
             session.close()
@@ -185,26 +163,15 @@ class PeerConnectionManager(
         listener?.onPendingVerification(session)
     }
 
-    private fun sessionReference(
-        fingerprint: String
-    ): PeerSession {
-        return sessions[fingerprint]
-            ?: throw IllegalStateException("Session unavailable.")
-    }
-
     fun confirmPeer(
         fingerprint: String,
         authenticationCode: String,
         displayName: String
     ) {
-
         val session = sessions[fingerprint]
             ?: throw IllegalArgumentException("Unknown peer.")
 
-        session.confirm(
-            authenticationCode,
-            displayName
-        )
+        session.confirm(authenticationCode, displayName)
 
         PeerTrustStore.remember(
             appContext,
@@ -217,14 +184,10 @@ class PeerConnectionManager(
         fingerprint: String,
         displayName: String
     ) {
-
         val session = sessions[fingerprint]
             ?: throw IllegalArgumentException("Unknown peer.")
 
-        session.confirmFingerprint(
-            fingerprint,
-            displayName
-        )
+        session.confirmFingerprint(fingerprint, displayName)
 
         PeerTrustStore.remember(
             appContext,
@@ -237,7 +200,6 @@ class PeerConnectionManager(
         fingerprint: String,
         message: String
     ) {
-
         val session = sessions[fingerprint]
             ?: throw IllegalArgumentException("Peer is not connected.")
 
@@ -245,7 +207,6 @@ class PeerConnectionManager(
     }
 
     fun disconnectPeer(fingerprint: String) {
-
         sessions.remove(fingerprint)?.close()
     }
 
@@ -260,16 +221,10 @@ class PeerConnectionManager(
     }
 
     override fun close() {
-
-        sessions.values.forEach {
-            it.close()
-        }
-
+        sessions.values.forEach { it.close() }
         sessions.clear()
 
-        server?.close()
-        server = null
-
+        stopListening()
         workers.shutdownNow()
     }
 }
