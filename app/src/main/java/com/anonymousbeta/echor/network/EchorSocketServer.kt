@@ -2,12 +2,13 @@
 package com.anonymousbeta.echor.network
 
 import java.io.IOException
-import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketException
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.atomic.AtomicBoolean
 
 class EchorSocketServer(
@@ -16,101 +17,220 @@ class EchorSocketServer(
     private val onError: (Exception) -> Unit = {}
 ) : AutoCloseable {
 
+    private val starting = AtomicBoolean(false)
     private val running = AtomicBoolean(false)
+    private val closed = AtomicBoolean(false)
 
-    private val workers: ExecutorService =
+    private val acceptExecutor: ExecutorService =
+        Executors.newSingleThreadExecutor()
+
+    private val connectionWorkers: ExecutorService =
         Executors.newCachedThreadPool()
 
     @Volatile
     private var serverSocket: ServerSocket? = null
 
+    init {
+        require(port in 1..65535) {
+            "Invalid ECHOR listening port."
+        }
+    }
+
+    /**
+     * Starts the listener asynchronously.
+     *
+     * A wildcard bind is used instead of binding specifically
+     * to 0.0.0.0. This allows the operating system to select
+     * its available dual-stack wildcard configuration.
+     */
     fun start() {
 
-        if (!running.compareAndSet(false, true)) {
+        check(!closed.get()) {
+            "ECHOR socket server has been closed."
+        }
+
+        if (running.get() || !starting.compareAndSet(false, true)) {
             return
         }
 
-        workers.execute {
+        try {
+            acceptExecutor.execute {
+                runServer()
+            }
+        } catch (e: RejectedExecutionException) {
+            starting.set(false)
+            reportError(e)
+            throw IllegalStateException(
+                "Unable to start ECHOR listener.",
+                e
+            )
+        }
+    }
 
-            try {
+    private fun runServer() {
 
-                val server = ServerSocket(
-                    port,
-                    50,
-                    InetAddress.getByName("0.0.0.0")
-                )
+        var boundSocket: ServerSocket? = null
 
-                serverSocket = server
+        try {
 
-                while (running.get()) {
+            if (closed.get()) return
 
-                    try {
+            val server = ServerSocket()
 
-                        val client = server.accept()
+            server.reuseAddress = true
 
-                        client.keepAlive = true
-                        client.tcpNoDelay = true
-                        client.soTimeout = 30_000
+            server.bind(
+                InetSocketAddress(port),
+                50
+            )
 
-                        workers.execute {
-                            try {
-                                onConnection(client)
-                            } catch (e: Exception) {
-                                runCatching {
-                                    client.close()
-                                }
-                                onError(e)
-                            }
-                        }
+            boundSocket = server
+            serverSocket = server
 
-                    } catch (e: SocketException) {
+            if (closed.get()) {
+                server.close()
+                return
+            }
 
-                        if (running.get()) {
-                            onError(e)
-                        }
+            starting.set(false)
+            running.set(true)
 
-                        break
+            while (
+                running.get() &&
+                !closed.get() &&
+                !server.isClosed
+            ) {
+
+                val client = try {
+                    server.accept()
+                } catch (e: SocketException) {
+                    if (running.get() && !closed.get()) {
+                        reportError(e)
+                    }
+                    break
+                }
+
+                configureClient(client)
+
+                try {
+                    connectionWorkers.execute {
+                        handleClient(client)
+                    }
+                } catch (e: RejectedExecutionException) {
+                    runCatching {
+                        client.close()
+                    }
+
+                    if (!closed.get()) {
+                        reportError(e)
                     }
                 }
+            }
 
-            } catch (e: Exception) {
+        } catch (e: Exception) {
 
-                if (running.get()) {
-                    onError(e)
-                }
+            if (!closed.get()) {
+                reportError(e)
+            }
 
-            } finally {
+        } finally {
 
-                running.set(false)
+            running.set(false)
+            starting.set(false)
 
-                runCatching {
-                    serverSocket?.close()
-                }
-
+            if (serverSocket === boundSocket) {
                 serverSocket = null
+            }
+
+            runCatching {
+                boundSocket?.close()
             }
         }
     }
 
+    private fun configureClient(client: Socket) {
+
+        try {
+            client.keepAlive = true
+            client.tcpNoDelay = true
+
+            /*
+             * The handshake applies its own temporary timeout.
+             * The connection manager clears it after the
+             * handshake has completed successfully.
+             */
+            client.soTimeout = 15_000
+
+            client.receiveBufferSize = 64 * 1024
+            client.sendBufferSize = 64 * 1024
+
+        } catch (e: Exception) {
+            runCatching {
+                client.close()
+            }
+
+            reportError(e)
+        }
+    }
+
+    private fun handleClient(client: Socket) {
+
+        try {
+
+            if (closed.get()) {
+                client.close()
+                return
+            }
+
+            onConnection(client)
+
+        } catch (e: Exception) {
+
+            runCatching {
+                client.close()
+            }
+
+            if (!closed.get()) {
+                reportError(e)
+            }
+        }
+    }
+
+    private fun reportError(error: Exception) {
+        runCatching {
+            onError(error)
+        }
+    }
+
     fun isRunning(): Boolean {
-        return running.get()
+        return running.get() || starting.get()
     }
 
     fun listeningPort(): Int {
         return port
     }
 
+    fun isClosed(): Boolean {
+        return closed.get()
+    }
+
     override fun close() {
 
-        running.set(false)
-
-        try {
-            serverSocket?.close()
-        } catch (_: IOException) {
+        if (!closed.compareAndSet(false, true)) {
+            return
         }
 
+        running.set(false)
+        starting.set(false)
+
+        val socket = serverSocket
         serverSocket = null
 
-        workers.shutdownNow()
+        runCatching {
+            socket?.close()
+        }
+
+        acceptExecutor.shutdownNow()
+        connectionWorkers.shutdownNow()
     }
 }
